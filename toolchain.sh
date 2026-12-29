@@ -1,5 +1,6 @@
 #!/bin/bash
 
+set -Eeuo pipefail
 cd ..
 export top_dir=$(pwd)
 cd -
@@ -45,7 +46,7 @@ echo "Checking the binary directory is in our PATH..."
 echo $PATH
 
 echo "Making the mingw link..."
-ln -sv $host $working_directory/mingw
+ln -snfv $host $working_directory/mingw
 
 echo "Cloning the mingw-w64 headers, crt and libraries..."
 git clone --branch v14.x git://git.code.sf.net/p/mingw-w64/mingw-w64 mingw-w64 || echo "Seems we have mingw-w64."
@@ -81,7 +82,7 @@ cd mingw-headers-build
 		touch mingw_headers_configure
 	fi
 	if [[ ! -f mingw_headers_make ]]; then
-		make -j $((cpu_count+8)) install
+		make -j $((cpu_count+8)) install || exit 1
 		touch mingw_headers_make
 	fi
 cd ..
@@ -89,7 +90,7 @@ echo "Mingw-w64 headers are installed."
 
 echo "Cloning GCC..."
 
-git clone --depth 1 --single-branch -b releases/gcc-15 https://github.com/gcc-mirror/gcc.git gcc || echo "Seems we have GCC."
+git clone --depth 1 --single-branch -b releases/gcc-16 https://github.com/gcc-mirror/gcc.git gcc || echo "Seems we have GCC."
 
 echo "GCC has arrived."
 
@@ -97,13 +98,13 @@ cd gcc
 	echo "To build GCC, we need some accessories."
 	if [[ ! -f gcc_accessories_source ]]; then
 		wget --no-check-certificate https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.lz || exit 1
-		tar xvvf gmp-6.3.0.tar.lz && ln -sv gmp-6.3.0 gmp
+		tar xvvf gmp-6.3.0.tar.lz && ln -sfnv gmp-6.3.0 gmp
 		wget https://ftp.gnu.org/gnu/mpfr/mpfr-4.2.2.tar.xz || exit 1
-		tar xvvf mpfr-4.2.2.tar.xz && ln -sv mpfr-4.2.2 mpfr
+		tar xvvf mpfr-4.2.2.tar.xz && ln -sfnv mpfr-4.2.2 mpfr
 		wget https://ftp.gnu.org/gnu/mpc/mpc-1.4.1.tar.xz || exit 1
-		tar xvvf mpc-1.4.1.tar.xz && ln -sv mpc-1.4.1 mpc
-		wget https://libisl.sourceforge.io/isl-0.27.tar.xz || exit 1
-		tar xvvf isl-0.27.tar.xz && ln -sv isl-0.27 isl
+		tar xvvf mpc-1.4.1.tar.xz && ln -sfnv mpc-1.4.1 mpc
+		wget https://libisl.sourceforge.io/isl-0.28.tar.xz || exit 1
+		tar xvvf isl-0.28.tar.xz && ln -sfnv isl-0.28 isl
 		touch gcc_accessories_source
 	else
 		echo "Accessories already downloaded and linked."
@@ -204,7 +205,7 @@ cd mingw-widl-build
 	echo "Configuring widl tool..."
 	if [[ ! -f widl_configured ]]; then
 		../mingw-w64/mingw-w64-tools/widl/configure --prefix=$working_directory/$host --target=x86_64-w64-mingw32 # --host=x86_64-linux-gnu --build=x86_64-linux-gnu
-		touch widl_configure
+		touch widl_configured
 	else
 		echo "widl already configured."
 	fi
@@ -247,4 +248,3 @@ echo "All tools built and installed."
 echo "Clean-up..."
 rm -rfv binutils binutils-build gcc gcc-build mingw-crt-build mingw-headers-build mingw-w64 mingw-winpthreads-build mingw-widl-build
 echo "Cleaned-up."
-

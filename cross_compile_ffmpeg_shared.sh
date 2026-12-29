@@ -156,6 +156,7 @@ install_cross_compiler() {
 
   ${top_dir}/toolchain.sh || exit 1
 
+  PATH="$PWD/x86_64-w64-mingw32/bin:$PATH" ./testcompiler.sh
   export CFLAGS=$original_cflags # reset it
 
   # A couple of multimedia-related files need cases changing because of QT5 includes
@@ -598,7 +599,7 @@ apply_patch_p1() {
    fi
    curl $url -O || exit 1
    echo "applying patch $patch_name"
-   patch -p1 --ignore-whitespace < "$patch_name" || exit 1
+   patch -Nbp1 < "$patch_name" || exit 1
    touch $patch_done_name || exit 1
    rm already_ran* # if it's a new patch, reset everything too, in case it's really really really new
  else
@@ -2874,8 +2875,8 @@ build_libargon2() {
 
 build_libfz-ssh () {
     printf "%s\n" "${FUNCNAME[0]}"
-    download_and_unpack_file http://deb.debian.org/debian/pool/main/f/fzssh/fzssh_1.4.0.orig.tar.xz fzssh-1.4.0
-    cd fzssh-1.4.0
+    download_and_unpack_file http://deb.debian.org/debian/pool/main/f/fzssh/fzssh_1.5.2.orig.tar.xz fzssh-1.5.2
+    cd fzssh-1.5.2
         generic_meson_ninja_install
     cd ..
 }
@@ -4429,7 +4430,7 @@ build_wx() {
 #    cd -
 #    cp -v ${mingw_w64_x86_64_prefix}/lib/wx*dll ${mingw_w64_x86_64_prefix}/bin
 #  cd ..
-  generic_download_and_install https://github.com/wxWidgets/wxWidgets/releases/download/v3.0.5.1/wxWidgets-3.0.5.1.tar.bz2 wxWidgets-3.0.5.1 "CFLAGS=-Wno-narrowing CXXFLAGS=-Wno-narrowing --with-msw --enable-monolithic --disable-debug --disable-debug_flag --enable-unicode --enable-optimize --with-libpng --with-libjpeg --with-libtiff --with-opengl --disable-option-checking --enable-compat28 --enable-compat30"
+#  generic_download_and_install https://github.com/wxWidgets/wxWidgets/releases/download/v3.0.5.1/wxWidgets-3.0.5.1.tar.bz2 wxWidgets-3.0.5.1 "CFLAGS=-Wno-narrowing CXXFLAGS=-Wno-narrowing --with-msw --enable-monolithic --disable-debug --disable-debug_flag --enable-unicode --enable-optimize --with-libpng --with-libjpeg --with-libtiff --with-opengl --disable-option-checking --enable-compat28 --enable-compat30"
 
   # Programs need to see this in their native paths
   cp -v ${mingw_w64_x86_64_prefix}/bin/wx-config ${mingw_w64_x86_64_prefix}/../bin/wx-config
@@ -4560,8 +4561,8 @@ build_libwebp() {
 
 build_wavpack() {
   printf "%s\n" "${FUNCNAME[0]}"
-  generic_download_and_install http://wavpack.com/wavpack-5.7.0.tar.bz2 wavpack-5.7.0 "--enable-shared=yes"
-  cd wavpack-5.7.0
+  generic_download_and_install  https://github.com/dbry/WavPack/releases/download/5.9.0/wavpack-5.9.0.tar.xz wavpack-5.9.0 "--enable-shared=yes"
+  cd wavpack-5.9.0
 
   cd ..
 }
@@ -4610,6 +4611,17 @@ build_libMXFpp() {
   cd ..
 }
 
+build_brotli()
+{
+    do_git_checkout https://github.com/google/brotli.git brotli
+    cd brotli
+        mkdir build
+        do_cmake "-GNinja -B build"
+        cmake "--build build"
+        cmake "--install build"
+    cd ..
+}
+
 build_mediainfo() {
   printf "%s\n" "${FUNCNAME[0]}"
     mkdir mediainfo
@@ -4624,24 +4636,31 @@ build_mediainfo() {
         cd ..
         do_git_checkout https://github.com/MediaArea/MediaInfoLib.git MediaInfoLib
         cd MediaInfoLib
-            apply_patch file://${top_dir}/libmediainfo-fix-win32-build.patch
-            do_cmake "-DBUILD_SHARED_LIBS=ON -DBUILD_ZLIB=OFF -DCMAKE_DLL_NAME_WITH_SOVERSION=ON" Project/CMake
+            # Nasty! Someone has put CR/LF into the sources
+            sed -i 's/\r$//' Project/CMake/CMakeLists.txt Project/CMake/libmediainfo.pc.in  Source/MediaInfoDLL/MediaInfoDLL.h Source/MediaInfo/Reader/Reader_libcurl.cpp
+            apply_patch_p1 https://raw.githubusercontent.com/msys2/MINGW-packages/refs/heads/master/mingw-w64-libmediainfo/001-fix-win32-build.patch
+            apply_patch_p1 https://raw.githubusercontent.com/msys2/MINGW-packages/refs/heads/master/mingw-w64-libmediainfo/002-dllname.patch
+            apply_patch_p1 https://raw.githubusercontent.com/msys2/MINGW-packages/refs/heads/master/mingw-w64-libmediainfo/003-libmedainfo-reader-allow-shared-curl-linking.patch
+            do_cmake "-DBUILD_BROTLI=OFF -DENABLE_BROTLI=ON -DBUILD_SHARED_LIBS=ON -DBUILD_ZLIB=OFF -DCMAKE_DLL_NAME_WITH_SOVERSION=ON" Project/CMake
             do_make
             do_make_install
         cd ..
-        do_git_checkout https://github.com/MediaArea/MediaInfo.git MediaInfo b19c80e596959325d639aead4f37e5cc0f65b92f
+        do_git_checkout https://github.com/MediaArea/MediaInfo.git MediaInfo # b19c80e596959325d639aead4f37e5cc0f65b92f
         cd MediaInfo
-          apply_patch_p1 file://${top_dir}/001-missing-rc-mingw.patch
+          apply_patch_p1 https://raw.githubusercontent.com/msys2/MINGW-packages/refs/heads/master/mingw-w64-mediainfo/001-missing-rc-mingw.patch
           # Patch refers to outdated directory which we must link to
           cd Project
             ln -sv MSVC2022 MSVC2019
           cd -
-          cd Project/GNU/CLI
-            generic_configure_make_install "CXXFLAGS=-D_UNICODE --with-dll"
+          cd Project/CMake/CLI
+              do_cmake
+              do_make
+              do_make_install
+#             generic_configure_make_install "CXXFLAGS=-D_UNICODE --with-dll"
           cd -
-          cd Project/GNU/GUI
-            generic_configure_make_install "CXXFLAGS=-D_UNICODE --with-wxwidgets --with-wx-gui --with-dll"
-          cd -
+#          cd Project/GNU/GUI
+#            generic_configure_make_install "CXXFLAGS=-D_UNICODE --with-wxwidgets --with-wx-gui --with-dll"
+#          cd -
         cd ..
     cd ..
 }
@@ -5216,13 +5235,13 @@ build_SWFTools() {
 
 build_frei0r() {
   printf "%s\n" "${FUNCNAME[0]}"
-    download_and_unpack_file https://github.com/dyne/frei0r/archive/refs/tags/v2.5.6.tar.gz frei0r-2.5.6
-    cd frei0r-2.5.6
+    download_and_unpack_file https://github.com/dyne/frei0r/archive/refs/tags/v3.9.1.tar.gz frei0r-3.9.1
+    cd frei0r-3.9.1
 #  cd frei0r
     # The next three patches cope with the missing definition of M_PI
-        apply_patch file://${top_dir}/frei0r-lightgraffiti.cpp.patch
-        apply_patch file://${top_dir}/frei0r-vignette.cpp.patch
-        apply_patch file://${top_dir}/frei0r-partik0l.cpp.patch
+#        apply_patch file://${top_dir}/frei0r-lightgraffiti.cpp.patch
+#        apply_patch file://${top_dir}/frei0r-vignette.cpp.patch
+#        apply_patch file://${top_dir}/frei0r-partik0l.cpp.patch
     # The next patch fixes a compilation problem due to curly brackets
   #  apply_patch file://${top_dir}/frei0r-facedetect.cpp-brackets.patch
     # This inserts boost_system-mt library which is missed off the list
@@ -7990,7 +8009,7 @@ build_libklvanc() {
     do_git_checkout https://github.com/stoth68000/libklvanc.git libklvanc
     cd libklvanc
         rm autogen.sh
-        apply_patch file://${top_dir}/libklvanc.patch
+#        apply_patch file://${top_dir}/libklvanc.patch
         generic_configure_make_install "LIBS=-lpthread --disable-silent-rules"
     cd ..
 }
@@ -8551,11 +8570,7 @@ build_dependencies() {
   #build_portablexdr
   # build_lash
   build_tesseract
-  if [[ "$non_free" = "y" ]]; then
-    build_fdk_aac
-    # build_faac # not included for now, too poor quality :)
-    # build_libaacplus # if you use it, conflicts with other AAC encoders <sigh>, so disabled :)
-  fi
+  build_fdk_aac
   build_librtmp # needs gnutls [or openssl...] and curl depends on this too
 #  build_smake # This is going to be useful one day. But not now.
   build_lua
@@ -8620,6 +8635,7 @@ build_dependencies() {
   #build_rapidjson
   build_libaec
   #build_gctpc
+  build_brotli
   build_avisynthplus
   build_liblensfun
   build_rabbitmq
@@ -8986,4 +9002,3 @@ echo "are in build directory."
 #  echo "built $file"
 #done
 echo "done!"
-
